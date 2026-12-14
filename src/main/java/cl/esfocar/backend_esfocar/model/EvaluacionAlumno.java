@@ -6,9 +6,9 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Pattern;
+import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.AllArgsConstructor;
 
 import java.time.LocalDateTime;
 
@@ -24,7 +24,7 @@ public class EvaluacionAlumno {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // Referencia a la plantilla usada
+    // Referencia a la plantilla usada (plantilla creada o plantilla asociada a PDF)
     @Column(nullable = false)
     private Long plantillaRubricaId;
 
@@ -69,6 +69,19 @@ public class EvaluacionAlumno {
     @JsonAlias({"feedback", "feedbackDocente"})
     @Column(length = 1000)
     private String feedbackDocente;
+
+    // Soporte para evaluaciones basadas en rúbrica PDF o plantilla del sistema
+    @Column(length = 30)
+    private String origenRubrica;
+
+    private Long documentoId;
+
+    @JsonAlias({"pdfNombre", "nombrePdf", "nombreArchivo", "archivoPdfNombre"})
+    private String archivoPdfNombre;
+
+    @JsonAlias({"pdfUri", "rutaUri", "uriPdf", "archivoPdfUri"})
+    @Column(length = 1000)
+    private String archivoPdfUri;
 
     @Column(nullable = false)
     private LocalDateTime fechaEvaluacion;
@@ -162,18 +175,28 @@ public class EvaluacionAlumno {
         if (this.fechaEvaluacion == null) {
             this.fechaEvaluacion = LocalDateTime.now();
         }
-        if (this.rutAlumno != null) {
-            this.rutAlumno = RutUtils.normalizarRut(this.rutAlumno);
-        }
-        if (this.tituloRubrica == null || this.tituloRubrica.isBlank()) {
-            this.tituloRubrica = (this.titulo != null && !this.titulo.isBlank()) ? this.titulo : "Rúbrica de Evaluación";
-        }
+        normalizarCampos();
     }
 
     @PreUpdate
     public void preUpdate() {
+        normalizarCampos();
+    }
+
+    private void normalizarCampos() {
         if (this.rutAlumno != null) {
             this.rutAlumno = RutUtils.normalizarRut(this.rutAlumno);
+        }
+        if (this.tituloRubrica == null || this.tituloRubrica.isBlank()) {
+            this.tituloRubrica = (this.titulo != null && !this.titulo.isBlank())
+                    ? this.titulo
+                    : "Rúbrica de Evaluación";
+        }
+        if (this.origenRubrica == null || this.origenRubrica.isBlank()) {
+            boolean esPdf = this.documentoId != null
+                    || (this.archivoPdfNombre != null && !this.archivoPdfNombre.isBlank())
+                    || (this.archivoPdfUri != null && !this.archivoPdfUri.isBlank());
+            this.origenRubrica = esPdf ? "PDF" : "PLANTILLA";
         }
     }
 }

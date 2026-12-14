@@ -18,6 +18,11 @@ public interface EvaluacionAlumnoRepository
     // Búsqueda insensible a mayúsculas/minúsculas
     List<EvaluacionAlumno> findByRutAlumnoIgnoreCase(String rutAlumno);
 
+    // Búsqueda por origen ("PLANTILLA" / "PDF") o documento PDF asociado
+    List<EvaluacionAlumno> findByOrigenRubricaIgnoreCase(String origenRubrica);
+
+    List<EvaluacionAlumno> findByDocumentoId(Long documentoId);
+
     // Búsqueda flexible con fallback para soportar registros legados con puntos, espacios o formato variable
     @Query("SELECT e FROM EvaluacionAlumno e WHERE " +
            "UPPER(REPLACE(REPLACE(e.rutAlumno, '.', ''), ' ', '')) = UPPER(:rutNormalizado) " +

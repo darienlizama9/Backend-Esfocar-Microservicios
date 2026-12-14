@@ -18,4 +18,11 @@ public interface PlantillaRubricaRepository
     List<PlantillaRubrica> findByTituloIgnoreCase(String titulo);
 
     Optional<PlantillaRubrica> findFirstByTituloIgnoreCase(String titulo);
+
+    // Búsqueda por origen ("PLANTILLA" / "PDF") y referencia a documento PDF
+    List<PlantillaRubrica> findByOrigenRubricaIgnoreCase(String origenRubrica);
+
+    Optional<PlantillaRubrica> findFirstByDocumentoId(Long documentoId);
+
+    Optional<PlantillaRubrica> findFirstByArchivoPdfNombreIgnoreCase(String archivoPdfNombre);
 }

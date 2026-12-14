@@ -3,6 +3,7 @@ package cl.esfocar.backend_esfocar.exception;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -56,6 +57,46 @@ public class GlobalExceptionHandler {
         body.put("campos", errores);
 
         return ResponseEntity.badRequest().body(body);
+    }
+
+    // ── Conflicto por duplicidad de negocio (RUT o correo repetido) ──────────
+    @ExceptionHandler(RecursoDuplicadoException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicateResource(
+            RecursoDuplicadoException ex) {
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", HttpStatus.CONFLICT.value());
+        body.put("error", ex.getMessage());
+        body.put("mensaje", ex.getMessage());
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    // ── Conflicto por restricción única / integridad en PostgreSQL ───────────
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex) {
+
+        String detalle = ex.getMostSpecificCause() != null
+                ? ex.getMostSpecificCause().getMessage()
+                : ex.getMessage();
+        String detalleLower = detalle != null ? detalle.toLowerCase() : "";
+
+        String mensaje = "Conflicto de integridad: el registro ya existe o infringe una restricción única.";
+        if (detalleLower.contains("rut")) {
+            mensaje = "El RUT ya está registrado en el sistema.";
+        } else if (detalleLower.contains("correo")) {
+            mensaje = "El correo electrónico ya está registrado en el sistema.";
+        }
+
+        Map<String, Object> body = new HashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", HttpStatus.CONFLICT.value());
+        body.put("error", mensaje);
+        body.put("mensaje", mensaje);
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 
     // ── Negocio: IllegalArgumentException (RUT inválido, campo obligatorio…) ─

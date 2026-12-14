@@ -6,6 +6,7 @@ import cl.esfocar.backend_esfocar.model.Documento;
 import cl.esfocar.backend_esfocar.repository.DocumentoRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -21,27 +22,38 @@ public class DocumentoService {
         this.documentoRepository = documentoRepository;
     }
 
+    @Transactional
     public DocumentoResponse crear(DocumentoRequest req) {
         Documento doc = new Documento();
-        doc.setNombreArchivo(req.nombreArchivo());
-        doc.setTipoArchivo(req.tipoArchivo());
-        doc.setRutaUri(req.rutaUri());
+        doc.setNombreArchivo(req.nombreArchivo().trim());
+        doc.setTipoArchivo(req.tipoArchivo().trim());
+        doc.setRutaUri(req.rutaUri().trim());
         return toResponse(documentoRepository.save(doc));
     }
 
+    @Transactional(readOnly = true)
     public List<DocumentoResponse> listarTodos() {
         return documentoRepository.findAll().stream().map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public DocumentoResponse obtenerPorId(Long id) {
+        Documento doc = documentoRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Documento no encontrado con id: " + id));
+        return toResponse(doc);
+    }
+
+    @Transactional
     public DocumentoResponse actualizar(Long id, DocumentoRequest req) {
         Documento doc = documentoRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Documento no encontrado con id: " + id));
-        doc.setNombreArchivo(req.nombreArchivo());
-        doc.setTipoArchivo(req.tipoArchivo());
-        doc.setRutaUri(req.rutaUri());
+        doc.setNombreArchivo(req.nombreArchivo().trim());
+        doc.setTipoArchivo(req.tipoArchivo().trim());
+        doc.setRutaUri(req.rutaUri().trim());
         return toResponse(documentoRepository.save(doc));
     }
 
+    @Transactional
     public void eliminar(Long id) {
         if (!documentoRepository.existsById(id)) {
             throw new EntityNotFoundException("Documento no encontrado con id: " + id);

@@ -38,6 +38,12 @@ public class DocumentoController {
         return ResponseEntity.ok(documentoService.listarTodos());
     }
 
+    // ── GET /api/documentos/{id} ──────────────────────────────────────────────
+    @GetMapping("/{id}")
+    public ResponseEntity<DocumentoResponse> obtenerPorId(@PathVariable Long id) {
+        return ResponseEntity.ok(documentoService.obtenerPorId(id));
+    }
+
     // ── PUT /api/documentos/{id} ──────────────────────────────────────────────
     @PutMapping("/{id}")
     public ResponseEntity<DocumentoResponse> actualizar(

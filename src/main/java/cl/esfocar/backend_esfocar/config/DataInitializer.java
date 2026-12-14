@@ -3,6 +3,7 @@ package cl.esfocar.backend_esfocar.config;
 import cl.esfocar.backend_esfocar.model.Usuario;
 import cl.esfocar.backend_esfocar.repository.UsuarioRepository;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
  * Inicializador de datos: crea el usuario administrador maestro al arrancar si no existe.
  */
 @Configuration
+@ConditionalOnProperty(name = "app.data-initializer.enabled", havingValue = "true", matchIfMissing = true)
 public class DataInitializer {
 
     @Bean

@@ -39,10 +39,16 @@ public class UsuarioController {
         return ResponseEntity.ok(response);
     }
 
-    // ── GET /api/usuarios/ ────────────────────────────────────────────────────
-    @GetMapping("/")
+    // ── GET /api/usuarios y /api/usuarios/ ────────────────────────────────────
+    @GetMapping({"", "/"})
     public ResponseEntity<List<UsuarioResponse>> listarTodos() {
         return ResponseEntity.ok(usuarioService.listarTodos());
+    }
+
+    // ── GET /api/usuarios/{id} ────────────────────────────────────────────────
+    @GetMapping("/{id:\\d+}")
+    public ResponseEntity<UsuarioResponse> obtenerPorId(@PathVariable Long id) {
+        return ResponseEntity.ok(usuarioService.obtenerPorId(id));
     }
 
     // ── GET /api/usuarios/pendientes ──────────────────────────────────────────

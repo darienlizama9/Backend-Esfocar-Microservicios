@@ -1,10 +1,13 @@
 package cl.esfocar.backend_esfocar.service;
 
 import cl.esfocar.backend_esfocar.dto.*;
+import cl.esfocar.backend_esfocar.exception.RecursoDuplicadoException;
 import cl.esfocar.backend_esfocar.model.Usuario;
 import cl.esfocar.backend_esfocar.repository.UsuarioRepository;
+import cl.esfocar.backend_esfocar.util.RutUtils;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.regex.Pattern;
@@ -16,7 +19,7 @@ import java.util.regex.Pattern;
 public class UsuarioService {
 
     private static final Pattern RUT_PATTERN =
-            Pattern.compile("^[0-9]{7,8}-[0-9kK]$");
+            Pattern.compile("^[0-9]{7,8}-[0-9K]$");
 
     private final UsuarioRepository usuarioRepository;
 
@@ -26,42 +29,47 @@ public class UsuarioService {
 
     // ── Registro ─────────────────────────────────────────────────────────────
 
+    @Transactional
     public UsuarioResponse registrar(RegistroRequest req) {
-        String rol = req.rol();
-
-        // Solo se permite registrar Docente o Estudiante vía este endpoint
-        if (!rol.equals("Docente") && !rol.equals("Estudiante")) {
-            throw new IllegalArgumentException("Solo se pueden registrar roles 'Docente' o 'Estudiante'.");
+        if (req == null) {
+            throw new IllegalArgumentException("La solicitud de registro es obligatoria.");
         }
 
-        // Si es Estudiante el RUT es obligatorio y debe tener formato chileno
-        if (rol.equals("Estudiante")) {
-            if (req.rut() == null || req.rut().isBlank()) {
-                throw new IllegalArgumentException("El RUT es obligatorio para el rol Estudiante.");
-            }
-            if (!RUT_PATTERN.matcher(req.rut()).matches()) {
-                throw new IllegalArgumentException(
-                        "El RUT no tiene un formato válido. Use el formato 12345678-9.");
-            }
+        String rol = normalizarRolRegistro(req.rol());
+        String correoNormalizado = req.correo() != null ? req.correo().trim().toLowerCase() : null;
+        if (correoNormalizado == null || correoNormalizado.isBlank()) {
+            throw new IllegalArgumentException("El correo es obligatorio.");
         }
 
-        // Verificar correo único
-        if (usuarioRepository.existsByCorreo(req.correo())) {
-            throw new IllegalArgumentException("El correo ya está registrado: " + req.correo());
+        String rutNormalizado = (req.rut() != null && !req.rut().isBlank())
+                ? RutUtils.normalizarRut(req.rut())
+                : null;
+
+        // Si es Estudiante el RUT es obligatorio; si cualquier rol lo proporciona, debe ser válido
+        if ("Estudiante".equals(rol) && rutNormalizado == null) {
+            throw new IllegalArgumentException("El RUT es obligatorio para el rol Estudiante.");
+        }
+        if (rutNormalizado != null && !RUT_PATTERN.matcher(rutNormalizado).matches()) {
+            throw new IllegalArgumentException(
+                    "El RUT no tiene un formato válido. Use el formato 12345678-9.");
         }
 
-        // Verificar RUT único (solo cuando se proporciona)
-        if (req.rut() != null && !req.rut().isBlank()
-                && usuarioRepository.existsByRut(req.rut())) {
-            throw new IllegalArgumentException("El RUT ya está registrado: " + req.rut());
+        // Verificar correo único (409 CONFLICT)
+        if (usuarioRepository.existsByCorreoIgnoreCase(correoNormalizado)) {
+            throw new RecursoDuplicadoException("El correo ya está registrado: " + correoNormalizado);
+        }
+
+        // Verificar RUT único normalizado (409 CONFLICT)
+        if (rutNormalizado != null && usuarioRepository.existsByRutIgnoreCase(rutNormalizado)) {
+            throw new RecursoDuplicadoException("El RUT ya está registrado: " + rutNormalizado);
         }
 
         Usuario usuario = new Usuario();
-        usuario.setNombre(req.nombre());
-        usuario.setApellido(req.apellido());
-        usuario.setRut((req.rut() != null && req.rut().isBlank()) ? null : req.rut());
-        usuario.setFechaNacimiento(req.fechaNacimiento());
-        usuario.setCorreo(req.correo());
+        usuario.setNombre(req.nombre() != null ? req.nombre().trim() : null);
+        usuario.setApellido(req.apellido() != null ? req.apellido().trim() : null);
+        usuario.setRut(rutNormalizado);
+        usuario.setFechaNacimiento(req.fechaNacimiento() != null ? req.fechaNacimiento().trim() : null);
+        usuario.setCorreo(correoNormalizado);
         usuario.setContrasena(req.contrasena());   // En producción: BCrypt
         usuario.setRol(rol);
         usuario.setCuentaActiva(false);             // Pendiente de aprobación
@@ -72,8 +80,10 @@ public class UsuarioService {
 
     // ── Login ─────────────────────────────────────────────────────────────────
 
+    @Transactional(readOnly = true)
     public UsuarioResponse login(LoginRequest req) {
-        Usuario usuario = usuarioRepository.findByCorreo(req.correo())
+        String correoNormalizado = req.correo() != null ? req.correo().trim().toLowerCase() : "";
+        Usuario usuario = usuarioRepository.findByCorreoIgnoreCase(correoNormalizado)
                 .orElseThrow(() -> new IllegalArgumentException("Correo o contraseña incorrectos."));
 
         if (!usuario.getContrasena().equals(req.contrasena())) {
@@ -82,7 +92,7 @@ public class UsuarioService {
 
         // Bloquear cuentas inactivas que no sean Admin
         if (!Boolean.TRUE.equals(usuario.getCuentaActiva())
-                && !usuario.getRol().equals("Admin")) {
+                && !"Admin".equalsIgnoreCase(usuario.getRol())) {
             throw new IllegalStateException(
                     "Cuenta pendiente de aprobación por el Administrador.");
         }
@@ -92,22 +102,34 @@ public class UsuarioService {
 
     // ── Consultas ─────────────────────────────────────────────────────────────
 
+    @Transactional(readOnly = true)
     public List<UsuarioResponse> listarTodos() {
         return usuarioRepository.findAll().stream().map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public UsuarioResponse obtenerPorId(Long id) {
+        Usuario usuario = usuarioRepository.findById(id)
+                .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con id: " + id));
+        return toResponse(usuario);
+    }
+
+    @Transactional(readOnly = true)
     public List<UsuarioResponse> listarPendientes() {
         return usuarioRepository.findByCuentaActivaFalse()
                 .stream().map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
     public List<UsuarioResponse> listarPorRol(String rol) {
-        return usuarioRepository.findByRol(rol)
+        String rolNormalizado = normalizarRolFiltro(rol);
+        return usuarioRepository.findByRol(rolNormalizado)
                 .stream().map(this::toResponse).toList();
     }
 
     // ── Administración ────────────────────────────────────────────────────────
 
+    @Transactional
     public UsuarioResponse aprobarCuenta(Long id) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con id: " + id));
@@ -115,17 +137,16 @@ public class UsuarioService {
         return toResponse(usuarioRepository.save(usuario));
     }
 
+    @Transactional
     public UsuarioResponse actualizarRol(Long id, ActualizarRolRequest req) {
-        String nuevoRol = req.rol();
-        if (!nuevoRol.equals("Admin") && !nuevoRol.equals("Docente") && !nuevoRol.equals("Estudiante")) {
-            throw new IllegalArgumentException("Rol inválido. Use: Admin, Docente o Estudiante.");
-        }
+        String nuevoRol = normalizarRolAdministrable(req != null ? req.rol() : null);
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado con id: " + id));
         usuario.setRol(nuevoRol);
         return toResponse(usuarioRepository.save(usuario));
     }
 
+    @Transactional
     public void eliminar(Long id) {
         if (!usuarioRepository.existsById(id)) {
             throw new EntityNotFoundException("Usuario no encontrado con id: " + id);
@@ -133,7 +154,49 @@ public class UsuarioService {
         usuarioRepository.deleteById(id);
     }
 
-    // ── Mapeo ─────────────────────────────────────────────────────────────────
+    // ── Auxiliares y Mapeo ────────────────────────────────────────────────────
+
+    private String normalizarRolRegistro(String rol) {
+        if (rol == null || rol.isBlank()) {
+            throw new IllegalArgumentException("Solo se pueden registrar roles 'Docente' o 'Estudiante'.");
+        }
+        String limpio = rol.trim();
+        if ("Docente".equalsIgnoreCase(limpio)) {
+            return "Docente";
+        }
+        if ("Estudiante".equalsIgnoreCase(limpio)) {
+            return "Estudiante";
+        }
+        throw new IllegalArgumentException("Solo se pueden registrar roles 'Docente' o 'Estudiante'.");
+    }
+
+    private String normalizarRolAdministrable(String rol) {
+        if (rol == null || rol.isBlank()) {
+            throw new IllegalArgumentException("Rol inválido. Use: Admin, Docente o Estudiante.");
+        }
+        String limpio = rol.trim();
+        if ("Admin".equalsIgnoreCase(limpio)) {
+            return "Admin";
+        }
+        if ("Docente".equalsIgnoreCase(limpio)) {
+            return "Docente";
+        }
+        if ("Estudiante".equalsIgnoreCase(limpio)) {
+            return "Estudiante";
+        }
+        throw new IllegalArgumentException("Rol inválido. Use: Admin, Docente o Estudiante.");
+    }
+
+    private String normalizarRolFiltro(String rol) {
+        if (rol == null || rol.isBlank()) {
+            return "";
+        }
+        String limpio = rol.trim();
+        if ("Admin".equalsIgnoreCase(limpio)) return "Admin";
+        if ("Docente".equalsIgnoreCase(limpio)) return "Docente";
+        if ("Estudiante".equalsIgnoreCase(limpio)) return "Estudiante";
+        return limpio;
+    }
 
     private UsuarioResponse toResponse(Usuario u) {
         return new UsuarioResponse(

@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * Endpoints REST para el módulo de Rúbricas y Evaluaciones.
+ * Endpoints REST para el módulo de Rúbricas (creadas o basadas en PDF) y Evaluaciones.
  * Base path: /api/rubricas
  */
 @RestController
@@ -25,7 +25,7 @@ public class RubricaEvaluacionController {
 
     // ── CRUD Plantillas ───────────────────────────────────────────────────────
 
-    /** POST /api/rubricas/plantillas — Crear plantilla de rúbrica */
+    /** POST /api/rubricas/plantillas — Crear plantilla de rúbrica (creada o basada en PDF) */
     @PostMapping("/plantillas")
     public ResponseEntity<PlantillaRubrica> crearPlantilla(
             @RequestBody PlantillaRubrica plantilla) {
@@ -37,6 +37,12 @@ public class RubricaEvaluacionController {
     @GetMapping("/plantillas")
     public ResponseEntity<List<PlantillaRubrica>> listarPlantillas() {
         return ResponseEntity.ok(service.listarPlantillas());
+    }
+
+    /** GET /api/rubricas/plantillas/pdf — Listar plantillas vinculadas a un PDF */
+    @GetMapping("/plantillas/pdf")
+    public ResponseEntity<List<PlantillaRubrica>> listarPlantillasPdf() {
+        return ResponseEntity.ok(service.listarPlantillasPorOrigen("PDF"));
     }
 
     /** GET /api/rubricas/plantillas/{id} — Obtener plantilla por ID */
@@ -64,8 +70,8 @@ public class RubricaEvaluacionController {
 
     /**
      * POST /api/rubricas/evaluar — Evaluar alumno.
-     * Admite tanto el formato completo de EvaluacionAlumno como el modelo simple
-     * Rubrica enviado desde AppEsfocar (Android).
+     * Admite tanto el formato completo de EvaluacionAlumno (plantilla o PDF) como el
+     * modelo simple Rubrica enviado desde AppEsfocar (Android).
      */
     @PostMapping("/evaluar")
     public ResponseEntity<EvaluacionAlumno> evaluarAlumno(
@@ -83,6 +89,14 @@ public class RubricaEvaluacionController {
     }
 
     /**
+     * GET /api/rubricas/evaluaciones/pdf — Listar evaluaciones realizadas con rúbrica PDF
+     */
+    @GetMapping("/evaluaciones/pdf")
+    public ResponseEntity<List<EvaluacionAlumno>> listarEvaluacionesPdf() {
+        return ResponseEntity.ok(service.listarEvaluacionesPorOrigen("PDF"));
+    }
+
+    /**
      * GET /api/rubricas/evaluaciones/{id} — Obtener detalle de evaluación por ID
      */
     @GetMapping("/evaluaciones/{id}")
@@ -90,12 +104,19 @@ public class RubricaEvaluacionController {
         return ResponseEntity.ok(service.obtenerEvaluacionPorId(id));
     }
 
-    /** PUT /api/rubricas/evaluaciones/{id} — Editar feedback o puntajes */
+    /** PUT /api/rubricas/evaluaciones/{id} — Editar feedback, puntajes o PDF */
     @PutMapping("/evaluaciones/{id}")
     public ResponseEntity<EvaluacionAlumno> actualizarEvaluacion(
             @PathVariable Long id,
             @RequestBody EvaluacionAlumno datos) {
         return ResponseEntity.ok(service.actualizarEvaluacion(id, datos));
+    }
+
+    /** DELETE /api/rubricas/evaluaciones/{id} — Eliminar evaluación */
+    @DeleteMapping("/evaluaciones/{id}")
+    public ResponseEntity<Void> eliminarEvaluacion(@PathVariable Long id) {
+        service.eliminarEvaluacion(id);
+        return ResponseEntity.noContent().build();
     }
 
     /**
